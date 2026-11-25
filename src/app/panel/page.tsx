@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { effectivePlan, usageThisMonth } from "@/lib/plans";
 import { responseCounts } from "@/lib/queries";
-import { toSurveyLite } from "@/lib/mappers";
+import { surveyListSelect, toSurveyListItem } from "@/lib/mappers";
 import { fmtN, limTxt } from "@/lib/format";
 import { Icon } from "@/components/icons";
 import { SurveyRow } from "@/components/SurveyRow";
@@ -14,11 +14,11 @@ export const metadata = { title: "Panel" };
 export default async function Panel() {
   const user = await requireUser("/panel");
   const [rows, plan, usage] = await Promise.all([
-    prisma.survey.findMany({ where: { ownerId: user.id, archived: false }, orderBy: { updatedAt: "desc" } }),
+    prisma.survey.findMany({ where: { ownerId: user.id, archived: false }, orderBy: { updatedAt: "desc" }, select: surveyListSelect }),
     effectivePlan(user),
     usageThisMonth(user.id),
   ]);
-  const mine = rows.map((s) => toSurveyLite(s));
+  const mine = rows.map(toSurveyListItem);
   const counts = await responseCounts(mine.map((s) => s.id));
   const total = mine.reduce((a, s) => a + (counts[s.id] || 0), 0);
   return (

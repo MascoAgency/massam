@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { effectivePlan, allPlans } from "@/lib/plans";
 import { responseCounts } from "@/lib/queries";
+import { questionCount } from "@/lib/mappers";
 import { fmtDate, fmtN } from "@/lib/format";
 import { StatusPill } from "@/components/ui";
 import { CopyButton, ArchiveButton, DeleteButton } from "@/components/SurveyActions";
@@ -20,7 +21,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
   const surveys = await prisma.survey.findMany({
     where: all ? {} : { ownerId: user.id },
     orderBy: { createdAt: "desc" },
-    include: { owner: { select: { name: true, role: true, planId: true } } },
+    // Listede kullanılmayan uzun metin alanları çekilmez; soru dizisi yalnızca sayılır
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      archived: true,
+      createdAt: true,
+      ownerId: true,
+      purgedAt: true,
+      questions: true,
+      owner: { select: { name: true, role: true, planId: true } },
+    },
   });
   const [plan, plans, counts] = await Promise.all([effectivePlan(user), allPlans(), responseCounts(surveys.map((s) => s.id))]);
   const corp = plans.find((p) => p.id === "corp");
@@ -77,7 +89,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
                       <td style={{ minWidth: 220 }}>
                         <b>{s.title}</b>
                         <div className="small muted">
-                          {(s.questions as unknown[]).length} soru{all && s.ownerId !== user.id ? " · " + s.owner.name : ""}
+                          {questionCount(s.questions)} soru{all && s.ownerId !== user.id ? " · " + s.owner.name : ""}
                           {s.purgedAt ? " · veriler silindi" : ""}
                         </div>
                       </td>

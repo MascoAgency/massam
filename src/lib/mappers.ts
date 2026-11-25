@@ -1,5 +1,31 @@
-import type { Survey, Response, Analysis, Report } from "@prisma/client";
-import type { SurveyLite, Resp, Question, AnalysisLite, ReportLite, AIResult } from "./types";
+import type { Prisma, Survey, Response, Analysis, Report } from "@prisma/client";
+import type { SurveyLite, SurveyListItem, Resp, Question, AnalysisLite, ReportLite, AIResult } from "./types";
+
+/** JSON olarak saklanan soru dizisinin uzunluğu (dizi değilse 0) */
+export const questionCount = (questions: Prisma.JsonValue) => (Array.isArray(questions) ? questions.length : 0);
+
+/** Anket listelerinde veritabanından yalnızca bu alanlar çekilir; soru dizisi sunucuda sayılıp bırakılır */
+export const surveyListSelect = {
+  id: true,
+  title: true,
+  status: true,
+  archived: true,
+  isPlatform: true,
+  questions: true,
+  updatedAt: true,
+  owner: { select: { name: true } },
+} satisfies Prisma.SurveySelect;
+
+export const toSurveyListItem = (s: Prisma.SurveyGetPayload<{ select: typeof surveyListSelect }>): SurveyListItem => ({
+  id: s.id,
+  title: s.title,
+  status: s.status,
+  archived: s.archived,
+  isPlatform: s.isPlatform,
+  questionCount: questionCount(s.questions),
+  ownerName: s.owner.name,
+  updatedAt: s.updatedAt.getTime(),
+});
 
 export const toSurveyLite = (s: Survey & { owner?: { name: string } | null }): SurveyLite => ({
   id: s.id,

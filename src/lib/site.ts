@@ -46,7 +46,8 @@ export const publishedReports = cached("publishedReports", ["results", "surveys"
     where: { published: true },
     orderBy: { publishedAt: "desc" },
     take,
-    include: { survey: { select: { title: true, description: true } } },
+    // Büyük snapshot alanı listede kullanılmadığı için çekilmez
+    select: { id: true, n: true, createdAt: true, publishedAt: true, survey: { select: { title: true, description: true } } },
   });
   return rows.map((r) => ({
     id: r.id,

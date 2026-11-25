@@ -2,9 +2,9 @@ import Link from "next/link";
 import { StatusPill } from "./ui";
 import { StatusButton } from "./SurveyActions";
 import { fmtDate, fmtN } from "@/lib/format";
-import type { SurveyLite } from "@/lib/types";
+import type { SurveyListItem } from "@/lib/types";
 
-export function SurveyRow({ s, count, showOwner, adminToggle, canEdit = true }: { s: SurveyLite; count: number; showOwner?: boolean; adminToggle?: boolean; canEdit?: boolean }) {
+export function SurveyRow({ s, count, showOwner, adminToggle, canEdit = true }: { s: SurveyListItem; count: number; showOwner?: boolean; adminToggle?: boolean; canEdit?: boolean }) {
   return (
     <div className="sitem">
       <div className="stack" style={{ gap: 4, minWidth: 0 }}>
@@ -15,7 +15,7 @@ export function SurveyRow({ s, count, showOwner, adminToggle, canEdit = true }: 
         </div>
         <h3>{s.title || "Adsız anket"}</h3>
         <div className="meta">
-          <span>{s.questions.length} soru</span>
+          <span>{s.questionCount} soru</span>
           <span className="mono">{fmtN(count)} yanıt</span>
           <span>Güncelleme: {fmtDate(s.updatedAt)}</span>
           {showOwner ? <span>Sahibi: {s.ownerName || "—"}</span> : null}

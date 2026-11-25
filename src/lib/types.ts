@@ -51,6 +51,18 @@ export interface SurveyLite {
   updatedAt: number;
 }
 
+/** Anket listeleri için hafif görünüm: soru dizisi yerine yalnızca soru sayısı taşınır */
+export interface SurveyListItem {
+  id: string;
+  title: string;
+  status: SurveyStatus;
+  archived: boolean;
+  isPlatform: boolean;
+  questionCount: number;
+  ownerName?: string;
+  updatedAt: number;
+}
+
 export interface PlanLimits {
   surveys: number;
   responses: number;
