@@ -5,12 +5,18 @@ import type { Question } from "./types";
 import type { ReportSnapshot } from "./report/types";
 import type { Prisma } from "@prisma/client";
 import { parseCharts, parseStats, type PublicFinding } from "./findings";
+import { cached } from "./cache";
 
 /** Herkese açık sayfalarda kullanılan sorgular. Yalnızca toplu (anonim) veri döner; tek tek yanıtlar asla dönmez. */
+/** Sorgular 120 saniye önbelleğe alınır (lib/cache); yönetimden yapılan değişiklikler etiketle geçersiz kılınır. */
 
-export async function activeCategories() {
-  return prisma.category.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } });
-}
+export const activeCategories = cached("activeCategories", ["categories"], async () =>
+  prisma.category.findMany({
+    where: { active: true },
+    orderBy: { sortOrder: "asc" },
+    select: { id: true, slug: true, name: true, description: true, icon: true, topics: true, sortOrder: true, active: true },
+  }),
+);
 
 export type PublicSurveyCard = {
   id: string;
@@ -34,7 +40,7 @@ const surveyStatusLabel = (s: { status: string; archived: boolean; startsAt: Dat
 };
 
 /** Platform anketleri (taslaklar hariç) */
-export async function publicSurveys(opts: { categorySlug?: string; take?: number } = {}): Promise<PublicSurveyCard[]> {
+export const publicSurveys = cached("publicSurveys", ["surveys", "categories"], async (opts: { categorySlug?: string; take?: number } = {}): Promise<PublicSurveyCard[]> => {
   const rows = await prisma.survey.findMany({
     where: { isPlatform: true, status: { not: "draft" }, ...(opts.categorySlug ? { category: { slug: opts.categorySlug } } : {}) },
     orderBy: { updatedAt: "desc" },
@@ -58,7 +64,7 @@ export async function publicSurveys(opts: { categorySlug?: string; take?: number
       updatedAt: s.updatedAt.getTime(),
     };
   });
-}
+});
 
 export type PublicResultCard = {
   id: string;
@@ -72,7 +78,7 @@ export type PublicResultCard = {
 };
 
 /** Yayın onayı verilmiş araştırma sonuçları */
-export async function publishedResults(opts: { categorySlug?: string; take?: number; agenda?: boolean } = {}): Promise<PublicResultCard[]> {
+export const publishedResults = cached("publishedResults", ["results", "surveys", "categories"], async (opts: { categorySlug?: string; take?: number; agenda?: boolean } = {}): Promise<PublicResultCard[]> => {
   const rows = await prisma.report.findMany({
     where: {
       published: true,
@@ -94,7 +100,7 @@ export async function publishedResults(opts: { categorySlug?: string; take?: num
     publishedAt: (r.publishedAt || r.createdAt).getTime(),
     agenda: r.agenda,
   }));
-}
+});
 
 export type ChartQ = {
   id: string;
@@ -127,19 +133,19 @@ export function highlightQuestions(snap: ReportSnapshot, highlights: string[]): 
 }
 
 /** Günlük katılım (yalnızca sayılar) */
-export async function dailyParticipation(surveyId: string): Promise<{ day: string; n: number }[]> {
+export const dailyParticipation = cached("dailyParticipation", ["results"], async (surveyId: string): Promise<{ day: string; n: number }[]> => {
   const rows = await prisma.$queryRaw<{ day: Date; n: bigint }[]>`
     SELECT date_trunc('day', "submittedAt" AT TIME ZONE 'Europe/Istanbul') AS day, COUNT(*)::bigint AS n
     FROM "Response" WHERE "surveyId" = ${surveyId} GROUP BY 1 ORDER BY 1`;
   return rows.map((r) => ({ day: new Date(r.day).toISOString().slice(0, 10), n: Number(r.n) }));
-}
+});
 
 export const isLikertLike = (q: { type: Question["type"] }) => numericQ({ type: q.type } as Question);
 
 export type PublicNews = { id: string; slug: string; title: string; summary: string; coverId: string | null; publishedAt: number; authorName: string };
 
 /** Yayımlanmış (ve yayın tarihi gelmiş) haberler */
-export async function publishedNews(opts: { take?: number; featured?: boolean; categoryId?: string } = {}): Promise<PublicNews[]> {
+export const publishedNews = cached("publishedNews", ["news"], async (opts: { take?: number; featured?: boolean; categoryId?: string } = {}): Promise<PublicNews[]> => {
   const rows = await prisma.news.findMany({
     where: { published: true, publishedAt: { lte: new Date() }, ...(opts.featured ? { featured: true } : {}), ...(opts.categoryId ? { categoryId: opts.categoryId } : {}) },
     orderBy: { publishedAt: "desc" },
@@ -147,13 +153,13 @@ export async function publishedNews(opts: { take?: number; featured?: boolean; c
     select: { id: true, slug: true, title: true, summary: true, coverId: true, publishedAt: true, authorName: true },
   });
   return rows.map((n) => ({ ...n, publishedAt: n.publishedAt!.getTime() }));
-}
+});
 
-export async function footerPages() {
-  return prisma.page.findMany({ where: { published: true, showInFooter: true }, orderBy: { sortOrder: "asc" }, select: { slug: true, title: true } });
-}
+export const footerPages = cached("footerPages", ["pages"], async () =>
+  prisma.page.findMany({ where: { published: true, showInFooter: true }, orderBy: { sortOrder: "asc" }, select: { slug: true, title: true } }),
+);
 
-export async function publishedFindings(opts: { categorySlug?: string; featured?: boolean; take?: number } = {}): Promise<PublicFinding[]> {
+export const publishedFindings = cached("publishedFindings", ["findings", "categories"], async (opts: { categorySlug?: string; featured?: boolean; take?: number } = {}): Promise<PublicFinding[]> => {
   const rows = await prisma.finding.findMany({
     where: { published: true, ...(opts.featured ? { featured: true } : {}), ...(opts.categorySlug ? { category: { slug: opts.categorySlug } } : {}) },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -161,12 +167,12 @@ export async function publishedFindings(opts: { categorySlug?: string; featured?
     include: { category: { select: { name: true, slug: true, icon: true } } },
   });
   return rows.map(toPublicFinding);
-}
+});
 
-export async function findingBySlug(slug: string): Promise<PublicFinding | null> {
+export const findingBySlug = cached("findingBySlug", ["findings", "categories"], async (slug: string): Promise<PublicFinding | null> => {
   const f = await prisma.finding.findUnique({ where: { slug }, include: { category: { select: { name: true, slug: true, icon: true } } } });
   return f && f.published ? toPublicFinding(f) : null;
-}
+});
 
 function toPublicFinding(f: Prisma.FindingGetPayload<{ include: { category: { select: { name: true; slug: true; icon: true } } } }>): PublicFinding {
   return {

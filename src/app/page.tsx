@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { getHome } from "@/lib/site";
+import { cached } from "@/lib/cache";
 import { activeCategories, publicSurveys, publishedResults, highlightQuestions, publishedNews, publishedFindings } from "@/lib/public";
 import { PUBLICATION_TYPES } from "@/lib/defaults";
 import { fmtDate, fmtN } from "@/lib/format";
@@ -18,33 +19,52 @@ import { SurveyArt, artKeyFor, type ArtKey } from "@/components/SurveyArt";
 
 export const dynamic = "force-dynamic";
 
+/*
+ * Ana sayfaya özel herkese açık sorgular 120 saniye önbelleğe alınır. Son raporun büyük snapshot alanı
+ * önbelleğe girmez; yalnızca gösterilecek iki grafiğin verisi saklanır.
+ */
+const homeExtras = cached("homeExtras", ["home", "publications", "results", "surveys"], async () => {
+  const h = await getHome();
+  const [agendaPubs, latestReport, pubs, heroImg] = await Promise.all([
+    prisma.publication.findMany({ where: { published: true, agenda: true }, orderBy: { publishedAt: "desc" }, take: 4, select: { id: true, type: true, title: true, summary: true, slug: true, publishedAt: true, createdAt: true } }),
+    prisma.report.findFirst({ where: { published: true, slug: { not: null } }, orderBy: { publishedAt: "desc" }, select: { n: true, snapshot: true, highlights: true, survey: { select: { title: true } } } }),
+    prisma.publication.findMany({ where: { published: true }, orderBy: { publishedAt: "desc" }, take: 4, select: { title: true, slug: true, publishedAt: true, createdAt: true } }),
+    h.heroImageId ? prisma.media.findUnique({ where: { id: h.heroImageId }, select: { id: true, alt: true } }) : null,
+  ]);
+  return {
+    agendaPubs: agendaPubs.map(({ publishedAt, createdAt, ...p }) => ({ ...p, date: (publishedAt || createdAt).getTime() })),
+    pubs: pubs.map(({ publishedAt, createdAt, ...p }) => ({ ...p, date: (publishedAt || createdAt).getTime() })),
+    latestReport: latestReport
+      ? { n: latestReport.n, survey: latestReport.survey, charts: highlightQuestions(latestReport.snapshot as unknown as ReportSnapshot, latestReport.highlights).slice(0, 2) }
+      : null,
+    heroImg,
+  };
+});
+
 const pctNum = (v: string) => {
   const m = /^%\s?([\d.,]+)/.exec(v.trim());
   return m ? Math.min(100, parseFloat(m[1].replace(/\./g, "").replace(",", "."))) : null;
 };
 
 export default async function Home() {
-  const [h, cats, surveys, results, agendaResults, agendaPubs, latestReport, featuredNews, latestNews, allFindings, pubs] = await Promise.all([
+  const [h, cats, surveys, results, agendaResults, { agendaPubs, latestReport, pubs, heroImg }, featuredNews, latestNews, allFindings] = await Promise.all([
     getHome(),
     activeCategories(),
     publicSurveys(),
     publishedResults({ take: 3 }),
     publishedResults({ agenda: true, take: 4 }),
-    prisma.publication.findMany({ where: { published: true, agenda: true }, orderBy: { publishedAt: "desc" }, take: 4 }),
-    prisma.report.findFirst({ where: { published: true, slug: { not: null } }, orderBy: { publishedAt: "desc" }, include: { survey: { select: { title: true } } } }),
+    homeExtras(),
     publishedNews({ featured: true, take: 3 }),
     publishedNews({ take: 4 }),
     publishedFindings(),
-    prisma.publication.findMany({ where: { published: true }, orderBy: { publishedAt: "desc" }, take: 4, select: { title: true, slug: true, publishedAt: true, createdAt: true } }),
   ]);
   const findings = allFindings.some((f) => f.featured) ? allFindings.filter((f) => f.featured) : allFindings;
   const show = (k: HomeSection) => !(h.hidden || []).includes(k);
   const news = featuredNews.length ? featuredNews : latestNews.slice(0, 3);
-  const heroImg = h.heroImageId ? await prisma.media.findUnique({ where: { id: h.heroImageId }, select: { id: true, alt: true } }) : null;
   const open = surveys.filter((s) => s.open);
   const soon = surveys.filter((s) => !s.open && s.statusLabel === "Yakında");
   const ops = [...(h.featured.length ? open.filter((s) => h.featured.includes(s.id)) : []), ...open.filter((s) => !h.featured.includes(s.id)), ...soon].slice(0, 8);
-  const dataCharts = latestReport ? highlightQuestions(latestReport.snapshot as unknown as ReportSnapshot, latestReport.highlights).slice(0, 2) : [];
+  const dataCharts = latestReport ? latestReport.charts : [];
   const findingCharts = findings.flatMap((f) => (f.charts[1] ? [{ f, c: f.charts[1] }] : [])).slice(0, 2);
   const featuredResearch = findings.slice(0, Math.max(0, 3 - results.length));
 
@@ -65,13 +85,13 @@ export default async function Home() {
   const stream = [
     ...latestNews.map((n) => ({ key: "n" + n.id, t: n.publishedAt, title: n.title, href: `/haberler/${n.slug}`, tone: "" })),
     ...agendaResults.map((r) => ({ key: "r" + r.id, t: r.publishedAt, title: r.title, href: `/arastirma-sonuclari/${r.slug}`, tone: "e" })),
-    ...pubs.map((p) => ({ key: "p" + p.slug, t: (p.publishedAt || p.createdAt).getTime(), title: p.title, href: `/yayinlar/${p.slug}`, tone: "k" })),
+    ...pubs.map((p) => ({ key: "p" + p.slug, t: p.date, title: p.title, href: `/yayinlar/${p.slug}`, tone: "k" })),
   ]
     .sort((a, b) => b.t - a.t)
     .slice(0, 5);
   const agenda = [
     ...agendaResults.map((r) => ({ key: "r" + r.id, kind: "Araştırma sonucu", title: r.title, text: r.summary, date: r.publishedAt, href: `/arastirma-sonuclari/${r.slug}` })),
-    ...agendaPubs.map((p) => ({ key: "p" + p.id, kind: PUBLICATION_TYPES[p.type] || "Yayın", title: p.title, text: p.summary, date: (p.publishedAt || p.createdAt).getTime(), href: `/yayinlar/${p.slug}` })),
+    ...agendaPubs.map((p) => ({ key: "p" + p.id, kind: PUBLICATION_TYPES[p.type] || "Yayın", title: p.title, text: p.summary, date: p.date, href: `/yayinlar/${p.slug}` })),
   ]
     .sort((a, b) => b.date - a.date)
     .slice(0, 4);

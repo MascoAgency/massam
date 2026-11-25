@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { invalidate } from "@/lib/cache";
 import { apiPerm, fail, ok, readJson } from "@/lib/api";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -9,6 +10,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (u instanceof NextResponse) return u;
   const { alt } = await readJson<{ alt?: string }>(req);
   await prisma.media.update({ where: { id: (await params).id }, data: { alt: String(alt || "").trim().slice(0, 300) } });
+  invalidate("home", "news", "pages"); // herkese açık sayfaların önbelleği yenilensin
   return ok();
 }
 

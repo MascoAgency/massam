@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { fail, ok, readJson } from "@/lib/api";
 import { safeNext, sendVerification } from "@/lib/verify";
 import { parseDemographics } from "@/lib/demographics";
+import { clientIp, take } from "@/lib/rate-limit";
 
 type Body = {
   name?: string; email?: string; password?: string; institution?: string; website?: string; kvkk?: boolean; privacy?: boolean; next?: string;
@@ -12,6 +13,8 @@ type Body = {
 export async function POST(req: Request) {
   const b = await readJson<Body>(req);
   if (b.website) return ok(); // bot tuzağı
+  // IP başına saatte en fazla 5 kayıt isteği (geçersiz ve yinelenen denemeler de sayılır)
+  if (!take("register:" + clientIp(req), 5, 3600_000)) return fail(429, "Bu bağlantıdan çok sayıda kayıt denemesi yapıldı. Lütfen bir saat sonra yeniden deneyin.");
   // Katılımcı üyeliğinde ad soyad istenmez; yaş, cinsiyet ve eğitim durumu istenir.
   // Anket hazırlayan araştırmacı hesabında ad soyad raporlarda "Hazırlayan" olarak kullanılır.
   const participant = !!b.participant;
@@ -39,6 +42,12 @@ export async function POST(req: Request) {
       ...(demo?.data ?? {}),
     },
   });
-  await sendVerification(user, safeNext(b.next)).catch((e) => console.error("Doğrulama e-postası gönderilemedi:", e));
-  return ok({ ok: true }, { status: 201 });
+  // Hesap her durumda oluşur; e-posta gönderilemezse arayüz kullanıcıya "yeniden gönder"i önerir
+  const emailSent = await sendVerification(user, safeNext(b.next))
+    .then((r) => r.sent)
+    .catch((e) => {
+      console.error("Doğrulama e-postası gönderilemedi:", e);
+      return false;
+    });
+  return ok({ ok: true, emailSent }, { status: 201 });
 }

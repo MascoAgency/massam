@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { invalidate } from "@/lib/cache";
 import { apiUser, fail, ok, readJson } from "@/lib/api";
 import { canCreateSurvey } from "@/lib/plans";
 import { surveyFields, checkCategory } from "@/lib/survey-fields";
@@ -18,5 +19,6 @@ export async function POST(req: Request) {
   const s = await prisma.survey.create({
     data: { ...(await checkCategory(f.data!, async (id) => !!(await prisma.category.findUnique({ where: { id } })))), slug: await uniqueSlug(), ownerId: user.id, isPlatform: can(user.role, "surveys") && !!b.isPlatform },
   });
+  if (s.isPlatform) invalidate("surveys"); // herkese açık anket listeleri yenilensin
   return ok({ id: s.id }, { status: 201 });
 }

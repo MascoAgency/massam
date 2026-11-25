@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { publishedNews } from "@/lib/public";
+import { cached } from "@/lib/cache";
 import { fmtDate } from "@/lib/format";
 import { plainText } from "@/lib/markdown";
 import { RichText } from "@/components/RichText";
@@ -11,7 +12,14 @@ import { NewsCard, PageHead } from "@/components/PublicCards";
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ slug: string }> };
 
-const load = (slug: string) => prisma.news.findFirst({ where: { slug, published: true, publishedAt: { lte: new Date() } }, include: { cover: { select: { alt: true } } } });
+// Metadata ve sayfa aynı önbellek kaydını kullanır (120 sn); yönetimden kaydedilince "news" etiketiyle yenilenir
+const load = cached("newsBySlug", ["news"], async (slug: string) => {
+  const n = await prisma.news.findFirst({
+    where: { slug, published: true, publishedAt: { lte: new Date() } },
+    select: { id: true, title: true, summary: true, body: true, authorName: true, coverId: true, publishedAt: true, cover: { select: { alt: true } } },
+  });
+  return n ? { ...n, publishedAt: n.publishedAt ? n.publishedAt.getTime() : null } : null;
+});
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const n = await load((await params).slug);

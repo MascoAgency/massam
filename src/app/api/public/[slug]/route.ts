@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { fail, ok, readJson } from "@/lib/api";
 import { planForOwner } from "@/lib/plans";
 import { sanitizeAnswers, isOpenNow } from "@/lib/survey";
-import { sha256 } from "@/lib/ids";
+import { clientIp, ipHash as hashIp } from "@/lib/rate-limit";
 import { lim } from "@/lib/format";
 import type { Question } from "@/lib/types";
 import { getCurrentUser } from "@/lib/session";
@@ -35,8 +35,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   if (missing.length) return fail(400, `${missing.length} zorunlu soru cevaplanmadı.`, { missing });
   if (!Object.keys(answers).length) return fail(400, "En az bir soruyu cevaplayın.");
 
-  const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || req.headers.get("x-real-ip") || "yerel";
-  const ipHash = sha256(ip + "|" + (process.env.AUTH_SECRET || "")).slice(0, 32);
+  const ipHash = hashIp(clientIp(req));
   const recent = await prisma.response.count({ where: { surveyId: s.id, ipHash, submittedAt: { gte: new Date(Date.now() - 3600_000) } } });
   if (recent >= PER_IP_PER_HOUR) return fail(429, "Bu bağlantıdan çok sayıda yanıt gönderildi. Lütfen daha sonra yeniden deneyin.");
 

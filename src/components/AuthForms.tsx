@@ -134,9 +134,12 @@ export function RegisterForm({ next }: { next?: string }) {
     setBusy(true);
     setErr("");
     try {
-      await api("/api/register", "POST", { ...body, kvkk: true, privacy: true, participant, next: target });
+      const reg = await api<{ emailSent?: boolean }>("/api/register", "POST", { ...body, kvkk: true, privacy: true, participant, next: target });
       const r = await signIn("credentials", { email: body.email, password: body.password, redirect: false });
-      window.location.href = r && !r.error ? "/eposta-dogrulama" + (target ? `?next=${encodeURIComponent(target)}` : "") : "/giris";
+      const q = new URLSearchParams();
+      if (target) q.set("next", target);
+      if (reg.emailSent === false) q.set("gonderilemedi", "1");
+      window.location.href = r && !r.error ? "/eposta-dogrulama" + (q.toString() ? `?${q}` : "") : "/giris";
     } catch (e) {
       setBusy(false);
       setErr((e as Error).message);

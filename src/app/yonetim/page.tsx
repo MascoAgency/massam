@@ -74,7 +74,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
     const platform = await prisma.survey.findMany({ where: { isPlatform: true }, select: { id: true } });
     const counts = await responseCounts(platform.map((s) => s.id));
     const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
-    const topSurveys = await prisma.survey.findMany({ where: { id: { in: top.map((t) => t[0]) } } });
+    const topSurveys = await prisma.survey.findMany({ where: { id: { in: top.map((t) => t[0]) } }, select: { id: true, title: true, status: true } });
     const todayTr = trDayStart(new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10));
     const created = Array.from({ length: 30 }, (_, i) => {
       const t = todayTr - (29 - i) * 86400000;
@@ -166,7 +166,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
       }
     }
     if (!body) {
-      const reports = await prisma.report.findMany({ where: { survey: { isPlatform: true } }, orderBy: { createdAt: "desc" }, include: { survey: { select: { title: true } } } });
+      // Listede büyük snapshot alanı kullanılmadığı için çekilmez
+      const reports = await prisma.report.findMany({
+        where: { survey: { isPlatform: true } },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, published: true, agenda: true, slug: true, n: true, filter: true, createdAt: true, survey: { select: { title: true } } },
+      });
       body = (
         <div className="stack">
           <div className="callout">
@@ -276,7 +281,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
         </div>
       );
     } else {
-      const list = await prisma.finding.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], include: { category: { select: { name: true } } } });
+      // Listede yalnızca grafik sayısı gerekir; stats ve gövde metni çekilmez
+      const list = await prisma.finding.findMany({
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        select: { id: true, slug: true, title: true, published: true, featured: true, sourceTitle: true, charts: true, category: { select: { name: true } } },
+      });
       body = (
         <div className="stack">
           <div className="card row between">

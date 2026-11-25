@@ -2,30 +2,33 @@ import "server-only";
 import { prisma } from "./db";
 import type { HomeContent, PagesContent, ContactContent, LegalContent } from "./types";
 import { DEFAULT_HOME, DEFAULT_PAGES, DEFAULT_CONTACT, DEFAULT_LEGAL } from "./defaults";
+import { cached } from "./cache";
 
-export async function getHome(): Promise<HomeContent> {
+// Site metinleri herkese aynı görünür; 120 saniye önbelleğe alınır ve yönetimden kaydedilince geçersiz kılınır
+
+export const getHome = cached("getHome", ["home"], async (): Promise<HomeContent> => {
   const row = await prisma.siteSetting.findUnique({ where: { key: "home" } });
   const h = Object.assign({}, DEFAULT_HOME, (row?.value as Partial<HomeContent>) || {});
   // Başlık ve tanıtım metni boş bırakılırsa varsayılan metin gösterilir (duyuru boş kalabilir)
   if (!h.heroTitle.trim()) h.heroTitle = DEFAULT_HOME.heroTitle;
   if (!h.heroText.trim()) h.heroText = DEFAULT_HOME.heroText;
   return h;
-}
+});
 
-export async function getPages(): Promise<PagesContent> {
+export const getPages = cached("getPages", ["pages"], async (): Promise<PagesContent> => {
   const row = await prisma.siteSetting.findUnique({ where: { key: "pages" } });
   // Boş bırakılan alanlarda varsayılan metin gösterilir
   const saved = Object.fromEntries(Object.entries((row?.value as Partial<PagesContent>) || {}).filter(([, v]) => typeof v === "string" && v.trim()));
   return Object.assign({}, DEFAULT_PAGES, saved);
-}
+});
 
-export async function getContact(): Promise<ContactContent> {
+export const getContact = cached("getContact", ["pages"], async (): Promise<ContactContent> => {
   const row = await prisma.siteSetting.findUnique({ where: { key: "contact" } });
   const v = (row?.value as Partial<ContactContent>) || {};
   return { ...DEFAULT_CONTACT, ...v, footerAbout: v.footerAbout?.trim() || DEFAULT_CONTACT.footerAbout, social: { ...DEFAULT_CONTACT.social, ...(v.social || {}) } };
-}
+});
 
-export async function getLegal(): Promise<LegalContent> {
+export const getLegal = cached("getLegal", ["pages"], async (): Promise<LegalContent> => {
   const row = await prisma.siteSetting.findUnique({ where: { key: "legal" } });
   const v = (row?.value as Partial<LegalContent>) || {};
   return {
@@ -35,10 +38,10 @@ export async function getLegal(): Promise<LegalContent> {
     privacy: v.privacy?.trim() || DEFAULT_LEGAL.privacy,
     updatedAt: v.updatedAt || "",
   };
-}
+});
 
 /** Yayımlanmış raporlar (herkese açık Raporlar sayfası) */
-export async function publishedReports(take?: number) {
+export const publishedReports = cached("publishedReports", ["results", "surveys"], async (take?: number) => {
   const rows = await prisma.report.findMany({
     where: { published: true },
     orderBy: { publishedAt: "desc" },
@@ -53,7 +56,7 @@ export async function publishedReports(take?: number) {
     createdAt: r.createdAt.getTime(),
     publishedAt: r.publishedAt ? r.publishedAt.getTime() : null,
   }));
-}
+});
 
 export { paragraphs } from "./site-text";
 

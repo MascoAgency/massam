@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { invalidate } from "@/lib/cache";
 import { apiPerm, ok, readJson } from "@/lib/api";
 import type { PagesContent } from "@/lib/types";
 
@@ -17,5 +18,6 @@ export async function PUT(req: Request) {
     maskderUrl: /^https?:\/\//.test(url) ? url : "",
   };
   await prisma.siteSetting.upsert({ where: { key: "pages" }, update: { value: value as object }, create: { key: "pages", value: value as object } });
+  invalidate("pages"); // herkese açık sayfaların önbelleği yenilensin
   return ok();
 }

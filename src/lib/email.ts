@@ -5,9 +5,9 @@ export async function sendMail(to: string, subject: string, text: string, html: 
   const url = process.env.SMTP_URL;
   if (!url) {
     if (process.env.NODE_ENV === "production") {
-      // Canlıda şifre sıfırlama bağlantısı gibi gizli içerik günlüğe yazılmaz
-      console.warn(`[e-posta gönderilmedi: SMTP_URL tanımlı değil] Konu: ${subject}`);
-      return;
+      // Canlıda sessizce dönülmez: çağıran taraf e-postanın gönderilmediğini bilmelidir.
+      // Şifre sıfırlama bağlantısı gibi gizli içerik hata mesajına ve günlüğe yazılmaz.
+      throw new Error(`E-posta gönderilemedi: SMTP_URL tanımlı değil (konu: ${subject})`);
     }
     // Geliştirme ortamı: e-posta yerine konsola yaz
     console.info(`\n[e-posta gönderilmedi: SMTP_URL tanımlı değil]\nKime: ${to}\nKonu: ${subject}\n${text}\n`);
