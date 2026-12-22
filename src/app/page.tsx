@@ -92,7 +92,7 @@ export default async function Home() {
       text: "Saha araştırmalarımızın bulguları, katılıma açık anketler ve raporlar artık tek yerde. Kimlik bilgisi tutulmadan katılım; her veri yöntemi ve kaynağıyla birlikte.",
       value: null,
       href: "/hakkimizda",
-      source: "Millî, Adil, Siyasal Araştırmalar Merkezi",
+      source: "Milli, Akademik, Siyasal Stratejik Araştırmalar Merkezi",
       tone: "n",
       visual: <SurveyArt art="genel" label="MASSAM Araştırma" eager />,
       chart: {
