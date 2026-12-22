@@ -1,0 +1,58 @@
+# MASSAM Araştırma — sunucu (droplet) Compose dosyası
+# Sunucuda /opt/massam altına bu dosya ve doldurulmuş .env konur (bkz. deploy/DEPLOY.md).
+# Sertifika projesinden tamamen ayrı bir Compose projesidir: kendi ağı ve kendi veritabanı vardır.
+name: massam
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-massam}
+      POSTGRES_USER: ${POSTGRES_USER:-massam}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env içinde tanımlı olmalı}
+    # 2 GB RAM'li droplet'ta sertifika ile paylaşıldığı için küçük ayarlar
+    command: >
+      postgres
+      -c shared_buffers=128MB
+      -c effective_cache_size=384MB
+      -c work_mem=4MB
+      -c maintenance_work_mem=64MB
+      -c max_connections=30
+    volumes:
+      # Postgres 18 imajında veri /var/lib/postgresql/18/docker altında tutulur; volume üst klasöre bağlanır
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 384m
+    networks: [massam]
+    # Dışarıya port açılmaz; yalnızca app container'ı erişir
+
+  app:
+    image: ${MASSAM_IMAGE:?MASSAM_IMAGE .env içinde tanımlı olmalı}:${MASSAM_TAG:-latest}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_OPTIONS: --max-old-space-size=512
+    ports:
+      # Yalnızca host'taki Nginx erişir (deploy/nginx-massam.conf → 127.0.0.1:3001)
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 768m
+    networks: [massam]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  pgdata:
+
+networks:
+  massam:

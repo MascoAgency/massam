@@ -1,0 +1,2 @@
+# Kabuk betikleri Linux container'da çalışır; Windows'ta CRLF'ye çevrilirse "bad interpreter" hatası verir
+*.sh text eol=lf
