@@ -11,7 +11,8 @@ async function upsertUser(email: string, password: string, name: string, role: "
   const e = email.toLowerCase();
   const existing = await prisma.user.findUnique({ where: { email: e } });
   if (existing) return existing;
-  return prisma.user.create({ data: { email: e, name, role, planId, institution, passwordHash: await bcrypt.hash(password, 11) } });
+  // Seed ile oluşturulan yönetici ve örnek kullanıcının e-postası doğrulanmış kabul edilir (canlıda SMTP kurulmadan giriş yapılabilsin)
+  return prisma.user.create({ data: { email: e, name, role, planId, institution, emailVerifiedAt: new Date(), passwordHash: await bcrypt.hash(password, 11) } });
 }
 
 async function main() {
@@ -32,7 +33,9 @@ async function main() {
     console.log("SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD tanımlı değil; yalnızca planlar ve ana sayfa içeriği yüklendi.");
     return;
   }
-  const admin = await upsertUser(adminEmail, adminPass, "MASKDER Yönetici", "ADMIN", "corp", "MASKDER");
+  let admin = await upsertUser(adminEmail, adminPass, "MASKDER Yönetici", "ADMIN", "corp", "MASKDER");
+  // Önceden oluşturulmuş yönetici hesabının e-postası doğrulanmamışsa yalnızca bu alan güncellenir
+  if (!admin.emailVerifiedAt) admin = await prisma.user.update({ where: { id: admin.id }, data: { emailVerifiedAt: new Date() } });
   const demoMode = !!(process.env.SEED_DEMO_EMAIL && process.env.SEED_DEMO_PASSWORD);
 
   if (process.env.SEED_DEMO_EMAIL && process.env.SEED_DEMO_PASSWORD) {

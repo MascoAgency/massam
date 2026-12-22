@@ -61,8 +61,10 @@ export function VerifyEmail({ token }: { token: string }) {
 }
 
 /** Kayıttan sonra: doğrulama bekleniyor ekranı */
-export function VerifyPending({ email, next }: { email: string; next: string }) {
+export function VerifyPending({ email, next, sendFailed = false }: { email: string; next: string; sendFailed?: boolean }) {
   const [msg, setMsg] = useState("");
+  // Kayıt sırasında e-posta gönderilemediyse, yeniden gönderim başarılı olana kadar farklı metin gösterilir
+  const [failed, setFailed] = useState(sendFailed);
   const [busy, setBusy] = useState(false);
   return (
     <div className="card verify-card">
@@ -70,10 +72,21 @@ export function VerifyPending({ email, next }: { email: string; next: string }) 
         <Icon name="mail" />
       </span>
       <h1>E-postanızı kontrol edin</h1>
-      <p>
-        <b>{email}</b> adresine bir doğrulama bağlantısı gönderdik. Bağlantıya tıklayarak üyeliğinizi tamamlayın; ardından ankete devam edebilirsiniz.
-      </p>
-      <p className="small muted">E-posta birkaç dakika içinde gelmezse gereksiz (spam) klasörünü kontrol edin.</p>
+      {failed ? (
+        <>
+          <p>
+            Üyeliğiniz oluşturuldu, ancak <b>{email}</b> adresine doğrulama e-postası şu anda gönderilemedi.
+          </p>
+          <p className="small muted">Aşağıdaki “E-postayı yeniden gönder” düğmesiyle birkaç dakika sonra yeniden deneyebilirsiniz.</p>
+        </>
+      ) : (
+        <>
+          <p>
+            <b>{email}</b> adresine bir doğrulama bağlantısı gönderdik. Bağlantıya tıklayarak üyeliğinizi tamamlayın; ardından ankete devam edebilirsiniz.
+          </p>
+          <p className="small muted">E-posta birkaç dakika içinde gelmezse gereksiz (spam) klasörünü kontrol edin.</p>
+        </>
+      )}
       <div className="row" style={{ justifyContent: "center", gap: 8 }}>
         <button
           className="btn"
@@ -83,7 +96,10 @@ export function VerifyPending({ email, next }: { email: string; next: string }) 
             try {
               const d = await api<{ verified?: boolean }>("/api/verify/resend", "POST", { next });
               if (d.verified) window.location.href = next || "/anketler";
-              else setMsg("Yeni doğrulama e-postası gönderildi.");
+              else {
+                setFailed(false);
+                setMsg("Yeni doğrulama e-postası gönderildi.");
+              }
             } catch (e) {
               setMsg((e as Error).message);
             }

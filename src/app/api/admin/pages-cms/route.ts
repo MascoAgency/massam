@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { invalidate } from "@/lib/cache";
 import { apiPerm, fail, ok, readJson } from "@/lib/api";
 import { slugify } from "@/lib/format";
 import { pageData } from "../news/shared";
@@ -16,5 +17,6 @@ export async function POST(req: Request) {
   if (RESERVED.has(slug) || (await prisma.page.findUnique({ where: { slug } }))) slug += "-" + Date.now().toString(36).slice(-4);
   const max = await prisma.page.aggregate({ _max: { sortOrder: true } });
   const p = await prisma.page.create({ data: { ...d, slug, sortOrder: (max._max.sortOrder ?? 0) + 1 } });
+  invalidate("pages"); // herkese açık sayfaların önbelleği yenilensin
   return ok({ id: p.id, slug }, { status: 201 });
 }

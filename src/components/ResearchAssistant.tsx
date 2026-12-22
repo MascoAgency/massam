@@ -108,7 +108,7 @@ export function ResearchAssistant({ categories, ready }: { categories: { id: str
           <div className="callout warn">
             <Icon name="info" />
             <span>
-              Asistanın çalışması için sunucuda <span className="mono">ANTHROPIC_API_KEY</span> ortam değişkeni tanımlanmalıdır (Vercel → Settings → Environment Variables). Anahtar eklendikten sonra yeniden yayınlayın.
+              Asistanın çalışması için sunucuda <span className="mono">ANTHROPIC_API_KEY</span> ortam değişkeni tanımlanmalıdır. Anahtarı sunucudaki ortam değişkenlerine ekleyip uygulamayı yeniden başlatın.
             </span>
           </div>
         ) : null}

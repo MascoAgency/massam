@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { activeCategories } from "@/lib/public";
+import { cached } from "@/lib/cache";
 import { PUBLICATION_TYPES } from "@/lib/defaults";
 import { fmtDate } from "@/lib/format";
 import { Icon } from "@/components/icons";
@@ -9,19 +10,31 @@ import { PageHead } from "@/components/PublicCards";
 export const metadata = { title: "Yayınlar ve Raporlar" };
 export const dynamic = "force-dynamic";
 
+async function findPubs(tur: string, alan: string, q: string) {
+  const rows = await prisma.publication.findMany({
+    where: {
+      published: true,
+      ...(tur ? { type: tur } : {}),
+      ...(alan ? { category: { slug: alan } } : {}),
+      ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" as const } }, { summary: { contains: q, mode: "insensitive" as const } }] } : {}),
+    },
+    orderBy: { publishedAt: "desc" },
+    select: { id: true, slug: true, type: true, title: true, summary: true, coverId: true, authors: true, publishedAt: true, createdAt: true, category: { select: { name: true, slug: true } } },
+  });
+  return rows.map(({ publishedAt, createdAt, ...p }) => ({ ...p, date: (publishedAt || createdAt).getTime() }));
+}
+
+// Filtresiz ve tür/alan filtreli listeler 120 sn önbelleğe alınır; serbest metin aramaları (q) önbelleği şişirmemesi için her seferinde sorgulanır
+const cachedPubs = cached("publicationList", ["publications", "categories"], findPubs);
+
 export default async function Page({ searchParams }: { searchParams: Promise<{ tur?: string; alan?: string; q?: string }> }) {
   const sp = await searchParams;
   const cats = await activeCategories();
-  const pubs = await prisma.publication.findMany({
-    where: {
-      published: true,
-      ...(sp.tur && PUBLICATION_TYPES[sp.tur] ? { type: sp.tur } : {}),
-      ...(sp.alan ? { category: { slug: sp.alan } } : {}),
-      ...(sp.q?.trim() ? { OR: [{ title: { contains: sp.q.trim(), mode: "insensitive" as const } }, { summary: { contains: sp.q.trim(), mode: "insensitive" as const } }] } : {}),
-    },
-    orderBy: { publishedAt: "desc" },
-    include: { category: { select: { name: true, slug: true } } },
-  });
+  const tur = sp.tur && PUBLICATION_TYPES[sp.tur] ? sp.tur : "";
+  const alan = sp.alan || "";
+  const q = sp.q?.trim() || "";
+  // Önbellek anahtarı yalnızca bilinen tür ve alan değerlerinden oluşur
+  const pubs = q || (alan && !cats.some((c) => c.slug === alan)) ? await findPubs(tur, alan, q) : await cachedPubs(tur, alan, "");
   return (
     <div className="stack" style={{ gap: 28 }}>
       <PageHead
@@ -86,7 +99,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
                 </h3>
                 {p.summary ? <p className="small muted">{p.summary.slice(0, 240)}</p> : null}
                 <span className="small muted">
-                  {fmtDate(p.publishedAt || p.createdAt)}
+                  {fmtDate(p.date)}
                   {p.authors ? " · " + p.authors : ""}
                   {p.category ? " · " + p.category.name : ""}
                 </span>

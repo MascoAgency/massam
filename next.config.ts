@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Docker imajı için: yalnızca çalışması gereken dosyaları .next/standalone altında toplar
+  output: "standalone",
   // PDF ve e-posta kütüphaneleri Node.js ortamında paketlenmeden çalışır
   serverExternalPackages: ["@react-pdf/renderer", "nodemailer", "bcryptjs"],
   // PDF yazı tipleri ve kapak logosu sunucusuz ortama (Vercel) dahil edilsin

@@ -25,7 +25,12 @@ export default async function Page({ params }: Props) {
   const [surveys, results, pubs, findings] = await Promise.all([
     publicSurveys({ categorySlug: slug }),
     publishedResults({ categorySlug: slug }),
-    prisma.publication.findMany({ where: { published: true, categoryId: c.id }, orderBy: { publishedAt: "desc" }, take: 6 }),
+    prisma.publication.findMany({
+      where: { published: true, categoryId: c.id },
+      orderBy: { publishedAt: "desc" },
+      take: 6,
+      select: { id: true, slug: true, type: true, title: true, publishedAt: true, createdAt: true },
+    }),
     publishedFindings({ categorySlug: slug }),
   ]);
   const open = surveys.filter((s) => s.open);

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { invalidate } from "@/lib/cache";
 import { apiPerm, ok, readJson } from "@/lib/api";
 import type { ContactContent } from "@/lib/types";
 
@@ -17,5 +18,6 @@ export async function PUT(req: Request) {
     social: { x: url(b.social?.x), instagram: url(b.social?.instagram), linkedin: url(b.social?.linkedin), youtube: url(b.social?.youtube), facebook: url(b.social?.facebook) },
   };
   await prisma.siteSetting.upsert({ where: { key: "contact" }, update: { value: value as object }, create: { key: "contact", value: value as object } });
+  invalidate("pages"); // herkese açık sayfaların önbelleği yenilensin
   return ok();
 }

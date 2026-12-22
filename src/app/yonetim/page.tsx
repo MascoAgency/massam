@@ -4,7 +4,7 @@ import { requireStaff } from "@/lib/session";
 import { allPlans } from "@/lib/plans";
 import { getHome, getPages, getContact, getLegal } from "@/lib/site";
 import { responseCounts } from "@/lib/queries";
-import { toSurveyLite } from "@/lib/mappers";
+import { surveyListSelect, toSurveyListItem } from "@/lib/mappers";
 import { stripeEnabled } from "@/lib/billing/stripe";
 import { fmtN, fmtDate, trDayStart } from "@/lib/format";
 import { can, ROLE_LABEL, ROLE_DESC, type Perm, type RoleName } from "@/lib/roles";
@@ -74,7 +74,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
     const platform = await prisma.survey.findMany({ where: { isPlatform: true }, select: { id: true } });
     const counts = await responseCounts(platform.map((s) => s.id));
     const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
-    const topSurveys = await prisma.survey.findMany({ where: { id: { in: top.map((t) => t[0]) } } });
+    const topSurveys = await prisma.survey.findMany({ where: { id: { in: top.map((t) => t[0]) } }, select: { id: true, title: true, status: true } });
     const todayTr = trDayStart(new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10));
     const created = Array.from({ length: 30 }, (_, i) => {
       const t = todayTr - (29 - i) * 86400000;
@@ -118,7 +118,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   } else if (tab === "surveys" || tab === "past" || tab === "new") {
     const editAll = can(me.role, "surveys");
     const scope = tab === "surveys" ? { status: "open" as const, archived: false } : tab === "past" ? { OR: [{ status: "closed" as const }, { archived: true }] } : { status: "draft" as const, archived: false };
-    const list = await prisma.survey.findMany({ where: { ...(me.role === "ADMIN" ? {} : { isPlatform: true }), ...scope }, orderBy: { updatedAt: "desc" }, include: { owner: { select: { name: true } } } });
+    const list = await prisma.survey.findMany({ where: { ...(me.role === "ADMIN" ? {} : { isPlatform: true }), ...scope }, orderBy: { updatedAt: "desc" }, select: surveyListSelect });
     const empty = tab === "surveys" ? "Şu anda yayında olan anket yok." : tab === "past" ? "Henüz tamamlanan anket yok." : "Taslak anket yok.";
     const counts = await responseCounts(list.map((s) => s.id));
     body = (
@@ -138,7 +138,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
         <div className="card">
           {list.length ? (
             <div className="slist">
-              {list.map((s) => <SurveyRow key={s.id} s={toSurveyLite(s)} count={counts[s.id] || 0} showOwner adminToggle canEdit={me.role === "ADMIN" || (s.isPlatform && editAll)} />)}
+              {list.map((s) => <SurveyRow key={s.id} s={toSurveyListItem(s)}count={counts[s.id] || 0} showOwner adminToggle canEdit={me.role === "ADMIN" || (s.isPlatform && editAll)} />)}
             </div>
           ) : <div className="empty"><p>{empty}</p></div>}
         </div>
@@ -166,7 +166,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
       }
     }
     if (!body) {
-      const reports = await prisma.report.findMany({ where: { survey: { isPlatform: true } }, orderBy: { createdAt: "desc" }, include: { survey: { select: { title: true } } } });
+      // Listede büyük snapshot alanı kullanılmadığı için çekilmez
+      const reports = await prisma.report.findMany({
+        where: { survey: { isPlatform: true } },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, published: true, agenda: true, slug: true, n: true, filter: true, createdAt: true, survey: { select: { title: true } } },
+      });
       body = (
         <div className="stack">
           <div className="callout">
@@ -219,7 +224,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
         </div>
       );
     } else {
-      const pubs = await prisma.publication.findMany({ orderBy: { updatedAt: "desc" } });
+      // Listede gövde metni (body) kullanılmaz; düzenleme ekranı kaydı ayrıca yükler
+      const pubs = await prisma.publication.findMany({
+        orderBy: { updatedAt: "desc" },
+        select: { id: true, slug: true, type: true, title: true, published: true, publishedAt: true, createdAt: true, authors: true },
+      });
       body = (
         <div className="stack">
           <div className="card row between">
@@ -276,7 +285,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
         </div>
       );
     } else {
-      const list = await prisma.finding.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], include: { category: { select: { name: true } } } });
+      // Listede yalnızca grafik sayısı gerekir; stats ve gövde metni çekilmez
+      const list = await prisma.finding.findMany({
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        select: { id: true, slug: true, title: true, published: true, featured: true, sourceTitle: true, charts: true, category: { select: { name: true } } },
+      });
       body = (
         <div className="stack">
           <div className="card row between">
@@ -330,7 +343,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
         </div>
       );
     } else {
-      const list = await prisma.news.findMany({ orderBy: { updatedAt: "desc" } });
+      // Listede gövde metni (body) kullanılmaz; düzenleme ekranı kaydı ayrıca yükler
+      const list = await prisma.news.findMany({
+        orderBy: { updatedAt: "desc" },
+        select: { id: true, slug: true, title: true, published: true, featured: true, publishedAt: true, updatedAt: true, coverId: true },
+      });
       const now = Date.now();
       body = (
         <div className="stack">
@@ -380,7 +397,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
         </div>
       );
     } else {
-      const list = await prisma.page.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] });
+      // Listede gövde metni (body) kullanılmaz; düzenleme ekranı kaydı ayrıca yükler
+      const list = await prisma.page.findMany({
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        select: { id: true, slug: true, title: true, published: true, showInFooter: true, updatedAt: true },
+      });
       body = (
         <div className="stack">
           <div className="card row between">

@@ -110,6 +110,16 @@ Yerelde:
    - Developers → Webhooks: uç nokta `https://ALAN-ADINIZ/api/billing/webhook`; olaylar `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`. İmza anahtarını `STRIPE_WEBHOOK_SECRET` olarak girin.
    - Settings → Billing → Customer portal'ı etkinleştirin (iptal ve kart güncelleme için).
    - **Not:** Stripe, Türkiye'de kurulu tüzel kişilere doğrudan hesap açmıyor. MASKDER için gerçekçi seçenek iyzico'dur; ödeme modülü (`src/lib/billing`) iyzico abonelik API'siyle değiştirilebilecek şekilde ayrıdır. O zamana kadar talep/onay akışı çalışır.
+8. **Önbellek notları**:
+   - Herkese açık sayfaların verileri 2 dakika önbellekte tutulur ve yönetim panelinden kaydedilince hemen yenilenir. `prisma/` altındaki betikler (ör. `publish-reports.ts`, `sync-findings.ts`) veritabanına doğrudan yazdığı için etkileri **en geç 2 dakika sonra** görünür. Yalnızca container'ı yeniden başlatmak yetmez, çünkü Next.js önbelleği diskte de (`.next/cache/fetch-cache`) tutar. Hemen görmek için önbellek klasörünü silip uygulamayı yeniden başlatın (`<servis>` yerine Compose'daki servis adını yazın):
+     ```bash
+     docker compose exec <servis> rm -rf .next/cache/fetch-cache && docker compose restart <servis>
+     ```
+     `.next/cache` bir volume değilse container'ı sıfırdan oluşturmak da aynı işi görür: `docker compose up -d --force-recreate <servis>`.
+   - Nginx, `/medya/` dosyalarını 7 gün önbellekte tutar (bkz. `deploy/nginx-massam.conf`). Silinen bir medyayı önbellekten hemen kaldırmak için `proxy_cache_path` ile tanımlanan klasörü boşaltın (Nginx'i yeniden yüklemek gerekmez; rapor PDF'lerinin önbelleği de temizlenir):
+     ```bash
+     sudo rm -rf /var/cache/nginx/massam/*
+     ```
 
 ## Proje yapısı
 

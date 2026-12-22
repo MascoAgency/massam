@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { invalidate } from "@/lib/cache";
 import { apiPerm, fail, ok, readJson } from "@/lib/api";
 import { slugify } from "@/lib/format";
 import { categoryData } from "./shared";
@@ -14,5 +15,6 @@ export async function POST(req: Request) {
   if (await prisma.category.findUnique({ where: { slug } })) slug += "-" + Date.now().toString(36).slice(-4);
   const max = await prisma.category.aggregate({ _max: { sortOrder: true } });
   const c = await prisma.category.create({ data: { ...d, slug, sortOrder: (max._max.sortOrder ?? 0) + 1 } });
+  invalidate("categories"); // herkese açık sayfaların önbelleği yenilensin
   return ok({ id: c.id }, { status: 201 });
 }

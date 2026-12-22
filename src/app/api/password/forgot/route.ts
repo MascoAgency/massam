@@ -3,8 +3,11 @@ import { ok, readJson } from "@/lib/api";
 import { randomToken, sha256 } from "@/lib/ids";
 import { sendMail } from "@/lib/email";
 import { appUrl } from "@/lib/site";
+import { clientIp, take } from "@/lib/rate-limit";
 
 export async function POST(req: Request) {
+  // IP başına 15 dakikada en fazla 10 istek; sınır aşılsa da yanıt aynıdır (hesabın varlığı açığa vurulmaz)
+  if (!take("forgot:" + clientIp(req), 10, 15 * 60_000)) return ok({ ok: true });
   const { email } = await readJson<{ email?: string }>(req);
   const e = String(email || "").trim().toLowerCase();
   const user = e ? await prisma.user.findUnique({ where: { email: e } }) : null;

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { fail, ok, readJson } from "@/lib/api";
-import { randomToken, sha256 } from "@/lib/ids";
+import { randomToken } from "@/lib/ids";
+import { clientIp, ipHash as hashIp } from "@/lib/rate-limit";
 
 const AGE_GROUPS = ["18-24", "25-34", "35-44", "45-54", "55-64", "65+"];
 
@@ -11,8 +12,7 @@ export async function POST(req: Request) {
   const email = String(b.email || "").trim().toLowerCase().slice(0, 200);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(400, "Geçerli bir e-posta adresi girin.");
   if (!b.consent) return fail(400, "Kayıt için açık rıza metnini onaylamanız gerekir.");
-  const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "yerel";
-  const ipHash = sha256(ip + "|" + (process.env.AUTH_SECRET || "")).slice(0, 32);
+  const ipHash = hashIp(clientIp(req));
   const recent = await prisma.volunteer.count({ where: { ipHash, createdAt: { gte: new Date(Date.now() - 3600_000) } } });
   if (recent >= 10) return fail(429, "Çok sayıda kayıt denemesi yapıldı. Lütfen daha sonra yeniden deneyin.");
   const cats = await prisma.category.findMany({ select: { slug: true } });

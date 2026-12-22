@@ -2,6 +2,7 @@ import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
+import { clientIp, hit, limited } from "@/lib/rate-limit";
 
 class InvalidLogin extends CredentialsSignin {
   code = "invalid";
@@ -15,6 +16,7 @@ class TooManyAttempts extends CredentialsSignin {
 
 const MAX_FAILS = 5; // 15 dakikada en fazla 5 hatalı deneme
 const WINDOW_MS = 15 * 60_000;
+const IP_MAX_FAILS = 20; // aynı IP'den 15 dakikada en fazla 20 hatalı deneme
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   session: { strategy: "jwt", maxAge: 30 * 24 * 3600 },
@@ -23,16 +25,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
     Credentials({
       credentials: { email: { label: "E-posta" }, password: { label: "Şifre", type: "password" } },
-      async authorize(c) {
+      async authorize(c, request) {
         const email = String(c?.email || "").trim().toLowerCase();
         const password = String(c?.password || "");
         if (!email || !password) throw new InvalidLogin();
+        // IP başına 15 dakikada en fazla 20 hatalı deneme (farklı e-postalarla deneme yapılmasına karşı)
+        const ipKey = "login:" + clientIp(request);
+        if (limited(ipKey, IP_MAX_FAILS, WINDOW_MS)) throw new TooManyAttempts();
         const since = new Date(Date.now() - WINDOW_MS);
         const fails = await prisma.loginAttempt.count({ where: { email, success: false, createdAt: { gte: since } } });
         if (fails >= MAX_FAILS) throw new TooManyAttempts();
         const user = await prisma.user.findUnique({ where: { email } });
         if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
           await prisma.loginAttempt.create({ data: { email, success: false } });
+          hit(ipKey, WINDOW_MS);
           throw new InvalidLogin();
         }
         if (user.disabled) throw new DisabledAccount();

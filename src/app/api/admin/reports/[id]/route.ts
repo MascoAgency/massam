@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { invalidate } from "@/lib/cache";
 import { apiPerm, fail, ok, readJson } from "@/lib/api";
 import { slugify } from "@/lib/format";
 import { randomSlug } from "@/lib/ids";
@@ -30,5 +31,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
   }
   const updated = await prisma.report.update({ where: { id: rep.id }, data });
+  invalidate("results"); // herkese açık sayfaların önbelleği yenilensin
   return ok({ ok: true, slug: updated.slug });
 }

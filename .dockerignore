@@ -1,0 +1,25 @@
+# Docker imajına girmeyecek dosyalar (gizli bilgiler, yerel veri, geliştirme çıktıları)
+.env
+.env.*
+!.env.example
+*.dump
+.local-db
+node_modules
+.next
+out
+.git
+.gitignore
+.gitattributes
+.claude
+.vercel
+.vercelignore
+vercel.json
+docs
+tasarim-onerileri
+deploy
+*.tsbuildinfo
+*.log
+YONETICI-GECICI-SIFRE.txt
+Dockerfile
+.dockerignore
+README.md

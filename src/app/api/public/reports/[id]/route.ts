@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import React from "react";
-import { renderToBuffer } from "@react-pdf/renderer";
+import type { renderToBuffer } from "@react-pdf/renderer";
+import { renderPdf } from "@/lib/pdf";
 import { prisma } from "@/lib/db";
 import { fail } from "@/lib/api";
 import { ReportDocument } from "@/lib/report/ReportDocument";
@@ -16,7 +17,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const viaPublication = rep && !rep.published ? await prisma.publication.count({ where: { reportId: rep.id, published: true } }) : 0;
   if (!rep || (!rep.published && !viaPublication)) return fail(404, "Rapor bulunamadı.");
   const snap = rep.snapshot as unknown as ReportSnapshot;
-  const buf = await renderToBuffer(React.createElement(ReportDocument, { snap }) as Parameters<typeof renderToBuffer>[0]);
+  const buf = await renderPdf(React.createElement(ReportDocument, { snap }) as Parameters<typeof renderToBuffer>[0]);
   const download = new URL(req.url).searchParams.get("indir") === "1";
   return new NextResponse(new Uint8Array(buf), {
     headers: {

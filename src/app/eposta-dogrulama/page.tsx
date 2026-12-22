@@ -6,13 +6,14 @@ import { VerifyPending } from "@/components/VerifyEmail";
 export const metadata = { title: "E-posta doğrulaması bekleniyor" };
 export const dynamic = "force-dynamic";
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  const next = safeNext((await searchParams).next);
+export default async function Page({ searchParams }: { searchParams: Promise<{ next?: string; gonderilemedi?: string }> }) {
+  const sp = await searchParams;
+  const next = safeNext(sp.next);
   const u = await requireUser("/eposta-dogrulama" + (next ? `?next=${encodeURIComponent(next)}` : ""));
   if (u.emailVerifiedAt) redirect(next || "/anketler");
   return (
     <div className="verify-wrap">
-      <VerifyPending email={u.email} next={next} />
+      <VerifyPending email={u.email} next={next} sendFailed={sp.gonderilemedi === "1"} />
     </div>
   );
 }

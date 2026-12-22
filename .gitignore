@@ -11,3 +11,7 @@ next-env.d.ts
 
 YONETICI-GECICI-SIFRE.txt
 .env*
+!.env.example
+
+# Veritabanı yedekleri (kişisel veri içerir)
+*.dump
