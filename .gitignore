@@ -15,3 +15,5 @@ YONETICI-GECICI-SIFRE.txt
 
 # Veritabanı yedekleri (kişisel veri içerir)
 *.dump
+
+admin-bilgileri.txt
